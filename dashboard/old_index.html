@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Code Review Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; }
+    header { background: #1e293b; padding: 1.5rem 2rem; border-bottom: 1px solid #334155; }
+    header h1 { font-size: 1.5rem; color: #38bdf8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; padding: 2rem; }
+    .card { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 1px solid #334155; }
+    .card h3 { font-size: 0.85rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+    .card .value { font-size: 2.5rem; font-weight: 700; margin-top: 0.5rem; }
+    .value.green { color: #22c55e; }
+    .value.red { color: #ef4444; }
+    .value.yellow { color: #f59e0b; }
+    .value.blue { color: #38bdf8; }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; padding: 0 2rem 2rem; }
+    .chart-card { background: #1e293b; border-radius: 12px; padding: 1.5rem; border: 1px solid #334155; }
+    .chart-card h3 { margin-bottom: 1rem; color: #94a3b8; }
+    .analyze-section { padding: 0 2rem 2rem; }
+    .analyze-section input, .analyze-section textarea {
+      width: 100%; padding: 0.75rem; background: #0f172a; border: 1px solid #334155;
+      border-radius: 8px; color: #e2e8f0; margin-bottom: 0.75rem; font-size: 0.95rem;
+    }
+    .btn { background: #0ea5e9; color: white; border: none; padding: 0.75rem 1.5rem;
+      border-radius: 8px; cursor: pointer; font-size: 1rem; }
+    .btn:hover { background: #0284c7; }
+    pre { background: #0f172a; padding: 1rem; border-radius: 8px; overflow-x: auto;
+      font-size: 0.8rem; max-height: 400px; overflow-y: auto; border: 1px solid #334155; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🤖 AI Code Review Assistant — Dashboard</h1>
+  </header>
+
+  <div class="grid">
+    <div class="card"><h3>Files Analyzed</h3><div class="value blue" id="totalFiles">0</div></div>
+    <div class="card"><h3>Total Issues</h3><div class="value yellow" id="totalIssues">0</div></div>
+    <div class="card"><h3>Security Issues</h3><div class="value red" id="securityIssues">0</div></div>
+    <div class="card"><h3>Avg Maintainability</h3><div class="value green" id="avgMI">N/A</div></div>
+  </div>
+
+  <div class="charts">
+    <div class="chart-card">
+      <h3>Issues by File</h3>
+      <canvas id="issuesChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Issue Breakdown</h3>
+      <canvas id="breakdownChart"></canvas>
+    </div>
+  </div>
+
+  <div class="analyze-section">
+    <div class="card">
+      <h3 style="margin-bottom: 1rem;">Analyze a File</h3>
+      <input type="text" id="filepathInput" placeholder="Enter absolute file path, e.g. /home/user/project/main.py" />
+      <button class="btn" onclick="analyzeFile()">🔍 Analyze</button>
+      <div style="margin-top: 1rem;" id="resultContainer"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:5000";
+    let issuesChart, breakdownChart;
+    const history = { files: [], issues: [], security: [] };
+
+    function initCharts() {
+      issuesChart = new Chart(document.getElementById("issuesChart"), {
+        type: "bar",
+        data: { labels: [], datasets: [
+          { label: "Total Issues", data: [], backgroundColor: "#f59e0b" },
+          { label: "Security", data: [], backgroundColor: "#ef4444" }
+        ]},
+        options: { responsive: true, plugins: { legend: { labels: { color: "#e2e8f0" } } },
+          scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+      });
+
+      breakdownChart = new Chart(document.getElementById("breakdownChart"), {
+        type: "doughnut",
+        data: { labels: ["Quality Issues", "Security Issues"],
+          datasets: [{ data: [0, 0], backgroundColor: ["#f59e0b", "#ef4444"] }]},
+        options: { responsive: true, plugins: { legend: { labels: { color: "#e2e8f0" } } } }
+      });
+    }
+
+    function updateStats(result) {
+      const s = result.summary || {};
+      history.files.push(result.file.split("/").pop());
+      history.issues.push(s.total_issues || 0);
+      history.security.push(s.security_issues || 0);
+
+      document.getElementById("totalFiles").textContent = history.files.length;
+      document.getElementById("totalIssues").textContent = history.issues.reduce((a,b)=>a+b,0);
+      document.getElementById("securityIssues").textContent = history.security.reduce((a,b)=>a+b,0);
+      document.getElementById("avgMI").textContent = s.maintainability_index || "N/A";
+
+      issuesChart.data.labels = history.files;
+      issuesChart.data.datasets[0].data = history.issues;
+      issuesChart.data.datasets[1].data = history.security;
+      issuesChart.update();
+
+      breakdownChart.data.datasets[0].data = [
+        history.issues.reduce((a,b)=>a+b,0),
+        history.security.reduce((a,b)=>a+b,0)
+      ];
+      breakdownChart.update();
+    }
+
+    async function analyzeFile() {
+      const filepath = document.getElementById("filepathInput").value.trim();
+      if (!filepath) return alert("Please enter a file path");
+
+      document.getElementById("resultContainer").innerHTML = "<p>⏳ Analyzing...</p>";
+
+      try {
+        const resp = await fetch(`${API_BASE}/analyze/file`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filepath, use_ai: true })
+        });
+        const result = await resp.json();
+        updateStats(result);
+        document.getElementById("resultContainer").innerHTML = `
+          <pre>${JSON.stringify(result, null, 2)}</pre>`;
+      } catch (e) {
+        document.getElementById("resultContainer").innerHTML =
+          `<p style="color:#ef4444">Error: ${e.message}. Is the API running?</p>`;
+      }
+    }
+
+    initCharts();
+  </script>
+</body>
+</html>

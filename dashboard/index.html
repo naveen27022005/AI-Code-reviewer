@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>AI Code Review — DevOps Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090f;--surface:#0e1117;--surface2:#141820;
+  --border:#1c2235;--border2:#252e45;
+  --accent:#4ade80;--accent2:#22d3ee;--warn:#facc15;
+  --danger:#f87171;--purple:#a78bfa;
+  --text:#e8edf8;--muted:#5a6480;
+  --mono:'Space Mono',monospace;--sans:'DM Sans',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px);pointer-events:none;z-index:1000}
+
+/* HEADER */
+header{display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.logo{display:flex;align-items:center;gap:0.75rem}
+.logo-icon{width:32px;height:32px;border-radius:8px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700;color:#07090f;flex-shrink:0}
+.logo-text{font-family:var(--mono);font-size:0.85rem;font-weight:700;letter-spacing:0.05em}
+.logo-sub{font-size:0.7rem;color:var(--muted);font-family:var(--mono)}
+.header-right{display:flex;align-items:center;gap:1.5rem}
+.api-indicator{display:flex;align-items:center;gap:0.5rem;font-family:var(--mono);font-size:0.72rem;color:var(--muted)}
+.api-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background 0.3s}
+.api-dot.online{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:blink 2s ease-in-out infinite}
+.api-dot.offline{background:var(--danger)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.4}}
+.refresh-toggle{display:flex;align-items:center;gap:0.5rem;font-family:var(--mono);font-size:0.72rem;color:var(--muted);cursor:pointer;user-select:none}
+.toggle-pill{width:36px;height:18px;border-radius:9px;background:var(--border2);border:1px solid var(--border2);position:relative;cursor:pointer;transition:background 0.2s;flex-shrink:0}
+.toggle-pill.on{background:rgba(74,222,128,0.25);border-color:var(--accent)}
+.toggle-pill::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:transform 0.2s,background 0.2s}
+.toggle-pill.on::after{transform:translateX(18px);background:var(--accent)}
+
+/* MAIN */
+main{padding:1.5rem 2rem;max-width:1400px;margin:0 auto}
+
+/* STAT CARDS */
+.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:1rem;margin-bottom:1.5rem}
+@media(max-width:1000px){.stats-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.stats-row{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.1rem 1.25rem;position:relative;overflow:hidden;transition:border-color 0.2s,transform 0.2s}
+.stat:hover{border-color:var(--border2);transform:translateY(-1px)}
+.stat::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px}
+.stat.s-green::after{background:var(--accent)}
+.stat.s-cyan::after{background:var(--accent2)}
+.stat.s-yellow::after{background:var(--warn)}
+.stat.s-red::after{background:var(--danger)}
+.stat.s-purple::after{background:var(--purple)}
+.stat-label{font-size:0.68rem;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:0.4rem}
+.stat-value{font-size:2rem;font-family:var(--mono);font-weight:700;line-height:1;transition:color 0.3s}
+.stat.s-green .stat-value{color:var(--accent)}
+.stat.s-cyan  .stat-value{color:var(--accent2)}
+.stat.s-yellow.stat-value,.stat.s-yellow .stat-value{color:var(--warn)}
+.stat.s-red   .stat-value{color:var(--danger)}
+.stat.s-purple.stat-value,.stat.s-purple .stat-value{color:var(--purple)}
+.stat-delta{font-size:0.7rem;font-family:var(--mono);color:var(--muted);margin-top:0.3rem}
+@keyframes pop{0%{transform:scale(1.25)}100%{transform:scale(1)}}
+.popped{animation:pop 0.3s ease-out}
+
+/* PANELS */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.5rem}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem}
+.panel-title{font-family:var(--mono);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--accent)}
+.panel-badge{font-family:var(--mono);font-size:0.65rem;background:var(--surface2);border:1px solid var(--border2);color:var(--muted);padding:0.2rem 0.5rem;border-radius:4px}
+
+/* MID ROW */
+.mid-row{display:grid;grid-template-columns:1fr 340px;gap:1rem;margin-bottom:1rem}
+@media(max-width:900px){.mid-row{grid-template-columns:1fr}}
+
+/* ANALYZE INPUTS */
+.input-group{display:flex;gap:0.6rem;margin-bottom:0.75rem}
+.file-input{flex:1;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);padding:0.65rem 0.9rem;font-family:var(--mono);font-size:0.78rem;outline:none;transition:border-color 0.2s;min-width:0}
+.file-input:focus{border-color:var(--accent)}
+.file-input::placeholder{color:var(--muted)}
+.btn-run{background:var(--accent);color:#07090f;border:none;border-radius:8px;padding:0.65rem 1.1rem;font-family:var(--mono);font-size:0.8rem;font-weight:700;cursor:pointer;transition:opacity 0.2s,transform 0.1s;white-space:nowrap}
+.btn-run:hover{opacity:0.85}
+.btn-run:active{transform:scale(0.97)}
+.btn-run:disabled{opacity:0.35;cursor:not-allowed}
+.btn-clear{background:transparent;border:1px solid var(--border2);color:var(--muted);border-radius:8px;padding:0.65rem 0.8rem;font-family:var(--mono);font-size:0.8rem;cursor:pointer;transition:border-color 0.2s,color 0.2s;white-space:nowrap}
+.btn-clear:hover{border-color:var(--danger);color:var(--danger)}
+.options-row{display:flex;align-items:center;gap:1.25rem;margin-bottom:1rem;flex-wrap:wrap}
+.opt-label{display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--muted);cursor:pointer;font-family:var(--mono)}
+.opt-label input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px}
+.api-input{background:var(--bg);border:1px solid var(--border2);border-radius:4px;color:var(--text);padding:0.2rem 0.5rem;font-family:var(--mono);font-size:0.7rem;outline:none;width:170px}
+
+/* RESULT */
+#result-area{min-height:80px}
+.result-empty{color:var(--muted);font-family:var(--mono);font-size:0.75rem;text-align:center;padding:2rem 0;border:1px dashed var(--border2);border-radius:8px}
+.result-loading{display:flex;align-items:center;gap:0.75rem;padding:1.5rem;color:var(--muted);font-family:var(--mono);font-size:0.8rem}
+.spinner{width:18px;height:18px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.result-card{border:1px solid var(--border2);border-radius:10px;overflow:hidden}
+.result-header{display:flex;align-items:center;gap:0.5rem;padding:0.75rem 1rem;background:var(--surface2);flex-wrap:wrap}
+.badge{font-family:var(--mono);font-size:0.65rem;font-weight:700;padding:0.2rem 0.5rem;border-radius:4px}
+.badge-pass{background:rgba(74,222,128,0.15);color:var(--accent)}
+.badge-warn{background:rgba(250,204,21,0.15);color:var(--warn)}
+.badge-fail{background:rgba(248,113,113,0.15);color:var(--danger)}
+.badge-info{background:rgba(34,211,238,0.15);color:var(--accent2)}
+.badge-purple{background:rgba(167,139,250,0.15);color:var(--purple)}
+.ai-box{padding:1rem;background:var(--bg);border-bottom:1px solid var(--border);font-size:0.78rem;line-height:1.7;white-space:pre-wrap;border-left:3px solid var(--purple);max-height:200px;overflow-y:auto}
+.ai-label{font-family:var(--mono);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--purple);margin-bottom:0.4rem}
+.issues-list{max-height:200px;overflow-y:auto}
+.issue-row{display:flex;align-items:flex-start;gap:0.5rem;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.73rem;font-family:var(--mono)}
+.issue-row:last-child{border-bottom:none}
+.issue-row.sec{border-left:2px solid var(--danger)}
+.issue-row.qual{border-left:2px solid var(--warn)}
+.issue-line{color:var(--muted);min-width:48px;flex-shrink:0}
+.issue-msg{color:var(--text);word-break:break-word}
+
+/* CHARTS */
+.chart-stack{display:flex;flex-direction:column;gap:1rem}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.2rem}
+.chart-title{font-family:var(--mono);font-size:0.68rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:0.9rem}
+.chart-wrap{position:relative;height:130px}
+
+/* BOTTOM */
+.bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+@media(max-width:900px){.bottom-row{grid-template-columns:1fr}}
+
+/* TABLE */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:0.73rem;font-family:var(--mono)}
+thead th{padding:0.5rem 0.75rem;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.08em;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border);transition:background 0.15s}
+tbody tr:hover{background:var(--surface2)}
+tbody tr:last-child{border-bottom:none}
+tbody td{padding:0.5rem 0.75rem;color:var(--text)}
+td.dim{color:var(--muted)}
+.no-data{text-align:center;color:var(--muted);padding:1.5rem;font-size:0.73rem}
+
+/* LOG */
+#live-log{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:0.75rem;height:190px;overflow-y:auto;font-family:var(--mono);font-size:0.7rem;line-height:1.65}
+.log-entry{margin-bottom:0.1rem}
+.log-time{color:var(--muted)}
+.log-ok{color:var(--accent)}
+.log-err{color:var(--danger)}
+.log-info{color:var(--accent2)}
+.log-warn{color:var(--warn)}
+
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">CR</div>
+    <div>
+      <div class="logo-text">AI Code Review</div>
+      <div class="logo-sub">DevOps Dashboard — Live</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="api-indicator">
+      <div class="api-dot" id="api-dot"></div>
+      <span id="api-status-text" style="transition:color 0.3s">checking...</span>
+    </div>
+    <div class="refresh-toggle" onclick="toggleAutoRefresh()">
+      <div class="toggle-pill" id="refresh-pill"></div>
+      <span id="refresh-label">Auto-refresh OFF</span>
+    </div>
+    <div style="font-family:var(--mono);font-size:0.7rem;color:var(--muted)" id="clock"></div>
+  </div>
+</header>
+
+<main>
+
+<!-- STAT CARDS -->
+<div class="stats-row">
+  <div class="stat s-cyan">
+    <div class="stat-label">Files Analyzed</div>
+    <div class="stat-value" id="s-files">0</div>
+    <div class="stat-delta" id="d-files">session total</div>
+  </div>
+  <div class="stat s-yellow">
+    <div class="stat-label">Quality Issues</div>
+    <div class="stat-value" id="s-issues">0</div>
+    <div class="stat-delta" id="d-issues">detected</div>
+  </div>
+  <div class="stat s-red">
+    <div class="stat-label">Security Issues</div>
+    <div class="stat-value" id="s-security">0</div>
+    <div class="stat-delta" id="d-security">critical</div>
+  </div>
+  <div class="stat s-green">
+    <div class="stat-label">Lines of Code</div>
+    <div class="stat-value" id="s-loc">0</div>
+    <div class="stat-delta">analyzed total</div>
+  </div>
+  <div class="stat s-purple">
+    <div class="stat-label">Avg Maintainability</div>
+    <div class="stat-value" id="s-mi">—</div>
+    <div class="stat-delta">Python files (0–100)</div>
+  </div>
+</div>
+
+<!-- MID ROW -->
+<div class="mid-row">
+
+  <!-- Analyze Panel -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">Analyze File</div>
+      <div class="panel-badge">POST /analyze/file</div>
+    </div>
+
+    <div class="input-group">
+      <input class="file-input" id="filepath" type="text"
+        placeholder="Absolute path — e.g. D:\devops project\analyzer\python_analyzer.py"/>
+      <button class="btn-run" id="run-btn" onclick="runAnalysis()">RUN</button>
+      <button class="btn-clear" onclick="clearResult()">CLR</button>
+    </div>
+
+    <div class="options-row">
+      <label class="opt-label">
+        <input type="checkbox" id="use-ai" checked/> AI Review
+      </label>
+      <label class="opt-label">
+        <input type="checkbox" id="show-json"/> Raw JSON
+      </label>
+      <span style="font-family:var(--mono);font-size:0.7rem;color:var(--muted);display:flex;align-items:center;gap:0.4rem">
+        API: <input class="api-input" id="api-base" value="http://localhost:5000"/>
+      </span>
+    </div>
+
+    <div id="result-area">
+      <div class="result-empty">Enter a file path above and press RUN or hit Enter</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="chart-stack">
+    <div class="chart-card">
+      <div class="chart-title">Issues per scan</div>
+      <div class="chart-wrap"><canvas id="chart-bar"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Issue breakdown</div>
+      <div class="chart-wrap"><canvas id="chart-donut"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- BOTTOM ROW -->
+<div class="bottom-row">
+
+  <!-- History -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">Scan History</div>
+      <div class="panel-badge" id="history-count">0 files</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>File</th><th>Lang</th><th>Quality</th>
+            <th>Security</th><th>Lines</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr><td colspan="6" class="no-data">No scans yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Live Log -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">Live Activity Log</div>
+      <button onclick="clearLog()"
+        style="font-family:var(--mono);font-size:0.68rem;background:transparent;
+               border:1px solid var(--border2);color:var(--muted);padding:0.2rem 0.6rem;
+               border-radius:4px;cursor:pointer">CLEAR</button>
+    </div>
+    <div id="live-log"></div>
+  </div>
+
+</div>
+
+</main>
+
+<script>
+// ── STATE ─────────────────────────────────────────────────
+const S={
+  files:0,issues:0,security:0,loc:0,
+  miValues:[],
+  labels:[],barQ:[],barS:[],
+  autoRefresh:false,refreshTimer:null,
+  lastFile:'',
+};
+
+// ── CHARTS ────────────────────────────────────────────────
+const barChart=new Chart(document.getElementById('chart-bar'),{
+  type:'bar',
+  data:{labels:[],datasets:[
+    {label:'Quality', data:[],backgroundColor:'rgba(250,204,21,0.7)',borderColor:'#facc15',borderWidth:1,borderRadius:3},
+    {label:'Security',data:[],backgroundColor:'rgba(248,113,113,0.7)',borderColor:'#f87171',borderWidth:1,borderRadius:3},
+  ]},
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#5a6480',font:{size:10,family:'Space Mono'}}}},
+    scales:{
+      x:{ticks:{color:'#5a6480',font:{size:9,family:'Space Mono'},maxRotation:30},grid:{color:'#1c2235'}},
+      y:{ticks:{color:'#5a6480',font:{size:9}},grid:{color:'#1c2235'},beginAtZero:true},
+    }
+  }
+});
+
+const donutChart=new Chart(document.getElementById('chart-donut'),{
+  type:'doughnut',
+  data:{
+    labels:['Quality','Security','Clean'],
+    datasets:[{data:[0,0,1],
+      backgroundColor:['rgba(250,204,21,0.8)','rgba(248,113,113,0.8)','rgba(28,34,53,0.9)'],
+      borderColor:['#facc15','#f87171','#1c2235'],borderWidth:1}]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,cutout:'65%',
+    plugins:{legend:{labels:{color:'#5a6480',font:{size:10,family:'Space Mono'}}}}
+  }
+});
+
+// ── LOGGING ───────────────────────────────────────────────
+function log(msg,type='info'){
+  const box=document.getElementById('live-log');
+  const t=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  const cls={ok:'log-ok',err:'log-err',info:'log-info',warn:'log-warn'}[type]||'log-info';
+  const el=document.createElement('div');
+  el.className='log-entry';
+  el.innerHTML=`<span class="log-time">[${t}]</span> <span class="${cls}">${msg}</span>`;
+  box.appendChild(el);
+  box.scrollTop=box.scrollHeight;
+}
+function clearLog(){document.getElementById('live-log').innerHTML='';log('Log cleared')}
+
+// ── STAT UPDATE ───────────────────────────────────────────
+function setVal(id,val){
+  const el=document.getElementById(id);
+  const str=typeof val==='number'&&val>=1000?val.toLocaleString():String(val);
+  if(el.textContent===str)return;
+  el.textContent=str;
+  el.classList.remove('popped');
+  void el.offsetWidth;
+  el.classList.add('popped');
+  setTimeout(()=>el.classList.remove('popped'),400);
+}
+
+function refreshStats(){
+  setVal('s-files',S.files);
+  setVal('s-issues',S.issues);
+  setVal('s-security',S.security);
+  setVal('s-loc',S.loc);
+  setVal('s-mi',S.miValues.length
+    ?(S.miValues.reduce((a,b)=>a+b,0)/S.miValues.length).toFixed(1):'—');
+  document.getElementById('d-files').textContent=`${S.files} scan${S.files!==1?'s':''} this session`;
+  document.getElementById('d-issues').textContent=S.issues===0?'no issues found':'needs attention';
+  document.getElementById('d-security').textContent=S.security===0?'all clear':'fix immediately!';
+}
+
+function refreshCharts(fname,qual,sec){
+  const lbl=fname.length>12?'…'+fname.slice(-10):fname;
+  S.labels.push(lbl);S.barQ.push(qual);S.barS.push(sec);
+  if(S.labels.length>8){S.labels.shift();S.barQ.shift();S.barS.shift()}
+  barChart.data.labels=S.labels;
+  barChart.data.datasets[0].data=S.barQ;
+  barChart.data.datasets[1].data=S.barS;
+  barChart.update();
+  donutChart.data.datasets[0].data=[S.issues,S.security,Math.max(1,S.files-Math.min(S.files,S.issues))];
+  donutChart.update();
+}
+
+// ── HISTORY TABLE ─────────────────────────────────────────
+function addRow(r){
+  const tbody=document.getElementById('history-body');
+  if(tbody.querySelector('.no-data'))tbody.innerHTML='';
+  const s=r.summary||{};
+  const fname=(r.file||'?').split(/[\\/]/).pop();
+  const sec=s.security_issues||0,qual=s.total_issues||0;
+  const status=sec>0
+    ?'<span class="badge badge-fail">CRITICAL</span>'
+    :qual>5?'<span class="badge badge-warn">WARNING</span>'
+    :'<span class="badge badge-pass">PASS</span>';
+  const lc={python:'#4ade80',javascript:'#facc15',java:'#f87171'}[r.language]||'#5a6480';
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td title="${r.file||''}">${fname}</td>
+    <td><span class="badge" style="background:${lc}22;color:${lc}">${r.language||'?'}</span></td>
+    <td>${qual}</td>
+    <td style="color:${sec>0?'var(--danger)':'var(--text)'}">${sec}</td>
+    <td class="dim">${(s.lines_of_code||0).toLocaleString()}</td>
+    <td>${status}</td>`;
+  tbody.prepend(tr);
+  document.getElementById('history-count').textContent=`${S.files} file${S.files!==1?'s':''}`;
+}
+
+// ── RENDER RESULT ─────────────────────────────────────────
+function renderResult(r){
+  const area=document.getElementById('result-area');
+  if(document.getElementById('show-json').checked){
+    area.innerHTML=`<pre style="background:var(--bg);border:1px solid var(--border2);
+      border-radius:8px;padding:1rem;font-family:var(--mono);font-size:0.68rem;
+      overflow:auto;max-height:320px;color:var(--accent)">${JSON.stringify(r,null,2)}</pre>`;
+    return;
+  }
+  const s=r.summary||{};
+  const sec=s.security_issues||0,qual=s.total_issues||0;
+  const allIssues=[
+    ...(r.details?.security_issues||[]).map(i=>({...i,kind:'sec'})),
+    ...(r.details?.pylint_issues||[]).map(i=>({...i,kind:'qual'})),
+    ...(r.details?.issues||[]).map(i=>({...i,kind:'qual'})),
+  ].sort((a,b)=>(a.line||0)-(b.line||0));
+
+  const statusBadge=sec>0
+    ?'<span class="badge badge-fail">CRITICAL</span>'
+    :qual>5?'<span class="badge badge-warn">NEEDS REVIEW</span>'
+    :'<span class="badge badge-pass">PASS</span>';
+
+  const aiBlock=r.ai_review
+    ?`<div class="ai-box"><div class="ai-label">AI Review (Groq / Claude)</div>${r.ai_review.replace(/</g,'&lt;')}</div>`:'';
+
+  const rows=allIssues.slice(0,50).map(i=>`
+    <div class="issue-row ${i.kind}">
+      <span class="issue-line">L${i.line||'?'}</span>
+      <span class="badge ${i.kind==='sec'?'badge-fail':'badge-warn'}" style="flex-shrink:0">${i.kind==='sec'?'SEC':'QUA'}</span>
+      <span class="issue-msg">${(i.message||'').replace(/</g,'&lt;')}</span>
+    </div>`).join('');
+
+  area.innerHTML=`
+    <div class="result-card">
+      <div class="result-header">
+        ${statusBadge}
+        <span class="badge badge-info">${r.language||'?'}</span>
+        <span class="badge" style="background:var(--surface2);color:var(--muted)">${(s.lines_of_code||0).toLocaleString()} lines</span>
+        <span class="badge badge-warn">${qual} quality</span>
+        <span class="badge badge-fail">${sec} security</span>
+        ${s.maintainability_index!=null?`<span class="badge badge-purple">MI:${s.maintainability_index}</span>`:''}
+      </div>
+      ${aiBlock}
+      ${allIssues.length>0
+        ?`<div style="font-family:var(--mono);font-size:0.62rem;color:var(--muted);
+             padding:0.45rem 0.9rem;border-bottom:1px solid var(--border);
+             text-transform:uppercase;letter-spacing:0.08em">${allIssues.length} issue${allIssues.length!==1?'s':''} found</div>
+           <div class="issues-list">${rows}</div>`
+        :`<div style="text-align:center;color:var(--accent);font-family:var(--mono);
+             font-size:0.78rem;padding:1.25rem">No issues detected — clean code!</div>`
+      }
+    </div>`;
+}
+
+// ── RUN ANALYSIS ──────────────────────────────────────────
+async function runAnalysis(){
+  const fp=document.getElementById('filepath').value.trim();
+  const useAI=document.getElementById('use-ai').checked;
+  const base=document.getElementById('api-base').value.trim();
+  const btn=document.getElementById('run-btn');
+  if(!fp){log('No file path entered — please type a path','warn');return}
+  S.lastFile=fp;
+  btn.disabled=true;btn.textContent='...';
+  log(`Scanning: ${fp.split(/[\\/]/).pop()}`,'info');
+  document.getElementById('result-area').innerHTML=`
+    <div class="result-loading">
+      <div class="spinner"></div>Running analysis — please wait...
+    </div>`;
+  try{
+    const res=await fetch(`${base}/analyze/file`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({filepath:fp,use_ai:useAI}),
+    });
+    if(!res.ok){
+      const e=await res.json().catch(()=>({}));
+      throw new Error(e.error||`HTTP ${res.status}`);
+    }
+    const r=await res.json();
+    const s=r.summary||{};
+    const sec=s.security_issues||0,qual=s.total_issues||0;
+    S.files++;
+    S.issues+=qual;S.security+=sec;
+    S.loc+=(s.lines_of_code||0);
+    if(s.maintainability_index!=null)S.miValues.push(s.maintainability_index);
+    refreshStats();
+    refreshCharts(fp.split(/[\\/]/).pop(),qual,sec);
+    addRow(r);
+    renderResult(r);
+    log(`Done — ${qual} quality, ${sec} security issues`,sec>0?'err':qual>0?'warn':'ok');
+  }catch(err){
+    document.getElementById('result-area').innerHTML=`
+      <div class="result-empty" style="color:var(--danger)">
+        Error: ${err.message}<br>
+        <span style="font-size:0.7rem;color:var(--muted)">Is the API running at ${base}?</span>
+      </div>`;
+    log(`Error: ${err.message}`,'err');
+  }finally{
+    btn.disabled=false;btn.textContent='RUN';
+  }
+}
+
+function clearResult(){
+  document.getElementById('result-area').innerHTML=
+    '<div class="result-empty">Enter a file path above and press RUN or hit Enter</div>';
+  document.getElementById('filepath').value='';
+  log('Cleared result','info');
+}
+
+// ── AUTO REFRESH ──────────────────────────────────────────
+function toggleAutoRefresh(){
+  S.autoRefresh=!S.autoRefresh;
+  const pill=document.getElementById('refresh-pill');
+  const lbl=document.getElementById('refresh-label');
+  if(S.autoRefresh){
+    pill.classList.add('on');
+    lbl.textContent='Auto-refresh ON (10s)';
+    log('Auto-refresh ON — re-scanning last file every 10s','info');
+    S.refreshTimer=setInterval(()=>{
+      if(S.lastFile){log('Auto-refresh triggered','info');runAnalysis();}
+    },10000);
+  }else{
+    pill.classList.remove('on');
+    lbl.textContent='Auto-refresh OFF';
+    clearInterval(S.refreshTimer);
+    log('Auto-refresh OFF','info');
+  }
+}
+
+// ── API HEALTH CHECK ──────────────────────────────────────
+async function checkHealth(){
+  const base=document.getElementById('api-base').value.trim();
+  const dot=document.getElementById('api-dot');
+  const txt=document.getElementById('api-status-text');
+  try{
+    const r=await fetch(`${base}/health`,{signal:AbortSignal.timeout(3000)});
+    if(r.ok){
+      dot.className='api-dot online';
+      txt.textContent='API online';
+      txt.style.color='var(--accent)';
+    }else throw new Error();
+  }catch{
+    dot.className='api-dot offline';
+    txt.textContent='API offline';
+    txt.style.color='var(--danger)';
+  }
+}
+
+// ── CLOCK ─────────────────────────────────────────────────
+function tick(){
+  document.getElementById('clock').textContent=
+    new Date().toLocaleTimeString('en-GB',{hour12:false});
+}
+
+// ── BOOT ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('filepath').addEventListener('keydown',e=>{
+    if(e.key==='Enter')runAnalysis();
+  });
+  checkHealth();
+  setInterval(checkHealth,15000);
+  tick();setInterval(tick,1000);
+  log('Dashboard ready — API at http://localhost:5000','info');
+  log('Type a file path and press RUN or Enter','info');
+});
+</script>
+</body>
+</html>
