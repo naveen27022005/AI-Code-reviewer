@@ -11,21 +11,14 @@ GROQ_MODEL = "llama-3.3-70b-versatile"
 def generate_ai_review(filepath: str, analysis_results: dict) -> str:
     """Generate AI-based code review using Groq API."""
 
+    # ✅ FIX: was "ANTHROPIC_API_KEY" in CI workflow — now consistently GROQ_API_KEY
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         return "AI review skipped — GROQ_API_KEY not set."
 
-    # --- Safe file read ---
-    try:
-        with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
-            source_code = f.read()
-    except Exception:
-        source_code = "(Could not read source file)"
-
-    # --- Limit code size (IMPORTANT) ---
-    source_code = source_code[:2000]
-
+    # ✅ FIX: Send issue-focused snippets instead of raw file top (smarter context)
     issues_text = _format_issues(analysis_results)
+    issue_snippets = _extract_issue_snippets(filepath, analysis_results)
 
     prompt = f"""
 You are a senior software engineer and expert code reviewer.
@@ -34,25 +27,25 @@ File: {filepath}
 Language: {analysis_results.get('language', 'unknown')}
 Lines of Code: {analysis_results.get('lines_of_code', 'N/A')}
 
-Code:
-{source_code}
-
-Findings:
+Static Analysis Findings:
 - Total Issues: {len(analysis_results.get('issues', []))}
 - Security Issues: {len(analysis_results.get('security_issues', []))}
 - Maintainability Index: {analysis_results.get('maintainability_index', 'N/A')}
 
-Details:
+Detected Issues:
 {issues_text}
 
-Give a structured response:
-1. Overall Rating
-2. Critical Issues
-3. Security Risks
-4. Improvements
-5. Positives
+Relevant Code Snippets (around issue lines):
+{issue_snippets}
 
-Keep it concise and actionable.
+Give a structured response:
+1. Overall Rating (1-10)
+2. Critical Issues (must fix before merging)
+3. Security Risks
+4. Suggested Improvements
+5. What's Done Well
+
+Keep it concise and actionable. Max 600 words.
 """
 
     headers = {
@@ -63,14 +56,13 @@ Keep it concise and actionable.
     payload = {
         "model": GROQ_MODEL,
         "messages": [
-            {"role": "system", "content": "You are an expert code reviewer."},
+            {"role": "system", "content": "You are an expert code reviewer. Be direct, concise, and actionable."},
             {"role": "user", "content": prompt},
         ],
         "max_tokens": 800,
         "temperature": 0.3,
     }
 
-    # --- API Call with retry ---
     try:
         response = requests.post(
             GROQ_API_URL,
@@ -83,7 +75,6 @@ Keep it concise and actionable.
             return f"Groq API error: {response.status_code} - {response.text}"
 
         data = response.json()
-
         return (
             data.get("choices", [{}])[0]
             .get("message", {})
@@ -98,10 +89,43 @@ Keep it concise and actionable.
         return f"Unexpected AI error: {str(e)}"
 
 
+def _extract_issue_snippets(filepath: str, analysis: dict) -> str:
+    """
+    ✅ FIX: Instead of sending raw file top 2000 chars (missing issues in large files),
+    extract ±3 lines around each issue line for targeted context.
+    """
+    try:
+        with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.readlines()
+    except Exception:
+        return "(Could not read source file)"
+
+    snippets = []
+    seen_lines = set()
+
+    all_issues = (
+        analysis.get("issues", []) +
+        analysis.get("security_issues", []) +
+        analysis.get("pylint_issues", [])
+    )
+
+    for issue in all_issues[:10]:
+        line_no = issue.get("line")
+        if not line_no or line_no in seen_lines:
+            continue
+        seen_lines.add(line_no)
+
+        start = max(0, line_no - 3)
+        end = min(len(lines), line_no + 2)
+        context = "".join(lines[start:end]).strip()
+        snippets.append(f"[Line {line_no}]\n{context}")
+
+    return "\n\n".join(snippets[:6]) if snippets else "No issue snippets available."
+
+
 def _format_issues(analysis: dict) -> str:
     """Format issues cleanly without duplicates."""
     lines = []
-
     seen = set()
 
     for issue in analysis.get("issues", [])[:10]:
@@ -116,7 +140,7 @@ def _format_issues(analysis: dict) -> str:
     for func in analysis.get("complexity", []):
         if func.get("complexity", 0) > 10:
             lines.append(
-                f"[COMPLEXITY] {func.get('name')} → {func.get('complexity')}"
+                f"[COMPLEXITY] {func.get('name')} → complexity {func.get('complexity')}"
             )
 
     return "\n".join(lines) if lines else "No major issues detected."
