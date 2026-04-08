@@ -4,6 +4,7 @@ import os
 from analyzer.analyzer import analyze_file
 from notifications.notifier import send_slack_notification
 
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python ci_runner.py <changed_files.txt>")
@@ -46,18 +47,16 @@ def main():
         print(f"    Issues: {result.get('summary', {}).get('total_issues', 0)}, "
               f"Security: {security_issues}")
 
-    # Save report
     with open("review_report.json", "w") as f:
         json.dump(all_results, f, indent=2)
 
     print(f"\nReview complete. Report saved to review_report.json")
 
-    # Fail the CI pipeline if critical security issues found
     if has_critical:
-        print("⛔ Critical security issues detected! Review required before merging.")
+        print("CRITICAL security issues detected! Review required before merging.")
         sys.exit(1)
     else:
-        print("✅ Code review passed.")
+        print("Code review passed.")
         sys.exit(0)
 
 

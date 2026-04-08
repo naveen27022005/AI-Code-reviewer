@@ -2,7 +2,6 @@ import re
 
 
 def analyze_javascript(filepath: str) -> dict:
-    """Basic JS static analysis without external tools."""
     results = {
         "file": filepath,
         "language": "javascript",
@@ -11,7 +10,6 @@ def analyze_javascript(filepath: str) -> dict:
         "lines_of_code": 0,
     }
 
-    # --- Safe file reading ---
     try:
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             source = f.read()
@@ -21,7 +19,6 @@ def analyze_javascript(filepath: str) -> dict:
         results["error"] = f"File read error: {str(e)}"
         return results
 
-    # --- Precompiled patterns (FASTER) ---
     quality_patterns = [
         (re.compile(r'\bvar\b'), "Prefer 'let' or 'const' over 'var'"),
         (re.compile(r'==(?!=)'), "Use '===' instead of '=='"),
@@ -35,29 +32,16 @@ def analyze_javascript(filepath: str) -> dict:
         (re.compile(r'eval\s*\(', re.IGNORECASE), "eval() can lead to XSS"),
         (re.compile(r'innerHTML\s*=', re.IGNORECASE), "innerHTML can cause XSS"),
         (re.compile(r'document\.write\(', re.IGNORECASE), "document.write() is unsafe"),
-        (re.compile(r'password\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded password"),
+        (re.compile(r'password\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded password detected"),
         (re.compile(r'dangerouslySetInnerHTML', re.IGNORECASE), "dangerouslySetInnerHTML is risky"),
     ]
 
-    # --- Analyze lines ---
     for i, line in enumerate(lines, 1):
-
-        # Quality issues
         for pattern, message in quality_patterns:
             if pattern.search(line):
-                results["issues"].append({
-                    "line": i,
-                    "message": message,
-                    "code": line.strip()
-                })
-
-        # Security issues
+                results["issues"].append({"line": i, "message": message, "code": line.strip()})
         for pattern, message in security_patterns:
             if pattern.search(line):
-                results["security_issues"].append({
-                    "line": i,
-                    "message": message,
-                    "code": line.strip()
-                })
+                results["security_issues"].append({"line": i, "message": message, "code": line.strip()})
 
     return results

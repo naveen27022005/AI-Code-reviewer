@@ -14,15 +14,16 @@ TEMPLATE_DIR = os.path.join(BASE_DIR, "..", "dashboard")
 
 app = Flask(__name__, template_folder=TEMPLATE_DIR)
 
-# --- Prometheus Metrics ---
+# Prometheus Metrics
 files_analyzed = Counter("files_analyzed_total", "Total files analyzed")
 security_issues_found = Counter("security_issues_total", "Total security issues found")
 analysis_duration = Histogram("analysis_duration_seconds", "Time spent analyzing files")
 
-# ✅ NEW ROUTE (for dashboard)
+
 @app.route("/")
 def home():
     return render_template("index.html")
+
 
 @app.route("/health", methods=["GET"])
 def health():
@@ -45,13 +46,11 @@ def analyze_single_file():
     result = analyze_file(filepath, use_ai=use_ai)
     elapsed = time.time() - start
 
-    # Update Prometheus metrics
     files_analyzed.inc()
     security_count = result.get("summary", {}).get("security_issues", 0)
     security_issues_found.inc(security_count)
     analysis_duration.observe(elapsed)
 
-    # Send Slack notification if issues found
     if security_count > 0 or result.get("summary", {}).get("total_issues", 0) > 5:
         send_slack_notification(result)
 
@@ -65,7 +64,7 @@ def analyze_dir():
         return jsonify({"error": "Missing 'directory' in request body"}), 400
 
     directory = data["directory"]
-    use_ai = data.get("use_ai", False)  # Default off for dirs to save API calls
+    use_ai = data.get("use_ai", False)
 
     if not os.path.isdir(directory):
         return jsonify({"error": f"Directory not found: {directory}"}), 404

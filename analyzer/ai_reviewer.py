@@ -9,19 +9,14 @@ GROQ_MODEL = "llama-3.3-70b-versatile"
 
 
 def generate_ai_review(filepath: str, analysis_results: dict) -> str:
-    """Generate AI-based code review using Groq API."""
-
-    # ✅ FIX: was "ANTHROPIC_API_KEY" in CI workflow — now consistently GROQ_API_KEY
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         return "AI review skipped — GROQ_API_KEY not set."
 
-    # ✅ FIX: Send issue-focused snippets instead of raw file top (smarter context)
     issues_text = _format_issues(analysis_results)
     issue_snippets = _extract_issue_snippets(filepath, analysis_results)
 
-    prompt = f"""
-You are a senior software engineer and expert code reviewer.
+    prompt = f"""You are a senior software engineer and expert code reviewer.
 
 File: {filepath}
 Language: {analysis_results.get('language', 'unknown')}
@@ -45,14 +40,12 @@ Give a structured response:
 4. Suggested Improvements
 5. What's Done Well
 
-Keep it concise and actionable. Max 600 words.
-"""
+Keep it concise and actionable. Max 600 words."""
 
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-
     payload = {
         "model": GROQ_MODEL,
         "messages": [
@@ -64,23 +57,15 @@ Keep it concise and actionable. Max 600 words.
     }
 
     try:
-        response = requests.post(
-            GROQ_API_URL,
-            headers=headers,
-            json=payload,
-            timeout=20
-        )
-
+        response = requests.post(GROQ_API_URL, headers=headers, json=payload, timeout=20)
         if response.status_code != 200:
             return f"Groq API error: {response.status_code} - {response.text}"
-
         data = response.json()
         return (
             data.get("choices", [{}])[0]
             .get("message", {})
             .get("content", "No response from AI.")
         )
-
     except requests.exceptions.Timeout:
         return "AI review timeout — API took too long."
     except requests.exceptions.RequestException as e:
@@ -90,10 +75,6 @@ Keep it concise and actionable. Max 600 words.
 
 
 def _extract_issue_snippets(filepath: str, analysis: dict) -> str:
-    """
-    ✅ FIX: Instead of sending raw file top 2000 chars (missing issues in large files),
-    extract ±3 lines around each issue line for targeted context.
-    """
     try:
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             lines = f.readlines()
@@ -102,7 +83,6 @@ def _extract_issue_snippets(filepath: str, analysis: dict) -> str:
 
     snippets = []
     seen_lines = set()
-
     all_issues = (
         analysis.get("issues", []) +
         analysis.get("security_issues", []) +
@@ -114,7 +94,6 @@ def _extract_issue_snippets(filepath: str, analysis: dict) -> str:
         if not line_no or line_no in seen_lines:
             continue
         seen_lines.add(line_no)
-
         start = max(0, line_no - 3)
         end = min(len(lines), line_no + 2)
         context = "".join(lines[start:end]).strip()
@@ -124,7 +103,6 @@ def _extract_issue_snippets(filepath: str, analysis: dict) -> str:
 
 
 def _format_issues(analysis: dict) -> str:
-    """Format issues cleanly without duplicates."""
     lines = []
     seen = set()
 
@@ -139,8 +117,6 @@ def _format_issues(analysis: dict) -> str:
 
     for func in analysis.get("complexity", []):
         if func.get("complexity", 0) > 10:
-            lines.append(
-                f"[COMPLEXITY] {func.get('name')} → complexity {func.get('complexity')}"
-            )
+            lines.append(f"[COMPLEXITY] {func.get('name')} → complexity {func.get('complexity')}")
 
     return "\n".join(lines) if lines else "No major issues detected."

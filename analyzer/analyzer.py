@@ -1,5 +1,5 @@
 import os
-from analyzer.python_analyzer import analyze_python, get_summary as python_summary
+from analyzer.python_analyzer import analyze_python
 from analyzer.js_analyzer import analyze_javascript
 from analyzer.java_analyzer import analyze_java
 from analyzer.ai_reviewer import generate_ai_review
@@ -20,11 +20,7 @@ def detect_language(filepath: str) -> str:
 
 
 def get_summary(analysis: dict) -> dict:
-    """
-    ✅ FIX: Unified summary builder for ALL languages (was inconsistent —
-    Python used python_summary(), JS/Java built it inline differently).
-    Now a single source of truth used everywhere.
-    """
+    """Unified summary for ALL languages."""
     high_complexity = [
         c for c in analysis.get("complexity", [])
         if c.get("complexity", 0) > 10
@@ -39,7 +35,6 @@ def get_summary(analysis: dict) -> dict:
 
 
 def analyze_file(filepath: str, use_ai: bool = True) -> dict:
-    """Main entry point: analyze any supported file."""
     language = detect_language(filepath)
 
     if language == "python":
@@ -51,7 +46,6 @@ def analyze_file(filepath: str, use_ai: bool = True) -> dict:
     else:
         return {"error": f"Unsupported language for file: {filepath}"}
 
-    # ✅ FIX: All languages now use the same get_summary() — no more inline dicts
     summary = get_summary(analysis)
 
     result = {
@@ -72,7 +66,6 @@ def analyze_file(filepath: str, use_ai: bool = True) -> dict:
 
 
 def analyze_directory(directory: str, use_ai: bool = True) -> list:
-    """Scan all supported files in a directory."""
     results = []
     supported_extensions = set(LANGUAGE_MAP.keys())
 

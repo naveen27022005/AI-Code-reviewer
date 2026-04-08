@@ -10,7 +10,6 @@ def analyze_java(filepath: str) -> dict:
         "lines_of_code": 0,
     }
 
-    # --- Safe file reading ---
     try:
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             source = f.read()
@@ -20,7 +19,6 @@ def analyze_java(filepath: str) -> dict:
         results["error"] = f"File read error: {str(e)}"
         return results
 
-    # --- Precompiled patterns (FASTER) ---
     quality_patterns = [
         (re.compile(r'System\.out\.print'), "Use a logger instead of System.out.print"),
         (re.compile(r'e\.printStackTrace\(\)'), "Use a logger instead of printStackTrace"),
@@ -31,34 +29,19 @@ def analyze_java(filepath: str) -> dict:
 
     security_patterns = [
         (re.compile(r'Runtime\.getRuntime\(\)\.exec\(', re.IGNORECASE), "Runtime.exec() is dangerous"),
-        (re.compile(r'MessageDigest\.getInstance\("MD5"\)', re.IGNORECASE), "MD5 is weak"),
-        (re.compile(r'MessageDigest\.getInstance\("SHA-1"\)', re.IGNORECASE), "SHA1 is weak"),
-        (re.compile(r'password\s*=\s*"[^"]+"', re.IGNORECASE), "Hardcoded password"),
-        
-        # ✅ Improved SQL Injection detection
+        (re.compile(r'MessageDigest\.getInstance\("MD5"\)', re.IGNORECASE), "MD5 is weak hashing"),
+        (re.compile(r'MessageDigest\.getInstance\("SHA-1"\)', re.IGNORECASE), "SHA1 is weak hashing"),
+        (re.compile(r'password\s*=\s*"[^"]+"', re.IGNORECASE), "Hardcoded password detected"),
         (re.compile(r'(Statement|PreparedStatement).*execute(Query|Update).*\+', re.IGNORECASE),
          "Possible SQL injection via string concatenation"),
     ]
 
-    # --- Analyze lines ---
     for i, line in enumerate(lines, 1):
-
-        # Quality issues
         for pattern, message in quality_patterns:
             if pattern.search(line):
-                results["issues"].append({
-                    "line": i,
-                    "message": message,
-                    "code": line.strip()
-                })
-
-        # Security issues
+                results["issues"].append({"line": i, "message": message, "code": line.strip()})
         for pattern, message in security_patterns:
             if pattern.search(line):
-                results["security_issues"].append({
-                    "line": i,
-                    "message": message,
-                    "code": line.strip()
-                })
+                results["security_issues"].append({"line": i, "message": message, "code": line.strip()})
 
     return results

@@ -1,12 +1,10 @@
 name: AI PR Review Bot
 
-# Triggers automatically when a PR is opened, updated, or marked ready for review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review]
     branches: [main, develop]
 
-# Required so the bot can POST review comments on the PR
 permissions:
   pull-requests: write
   contents: read
@@ -14,7 +12,6 @@ permissions:
 jobs:
   ai-pr-review:
     runs-on: ubuntu-latest
-    # Skip draft PRs — only review when ready
     if: github.event.pull_request.draft == false
 
     steps:
@@ -41,7 +38,6 @@ jobs:
       - name: Run AI PR Review Bot
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          # Built-in Actions token — no setup needed, auto-scoped to this PR
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
@@ -49,7 +45,7 @@ jobs:
             --repo "${{ github.repository }}" \
             --pr "${{ github.event.pull_request.number }}"
 
-      - name: Upload full analysis report
+      - name: Upload analysis report
         uses: actions/upload-artifact@v4
         if: always()
         with:

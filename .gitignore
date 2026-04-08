@@ -5,3 +5,4 @@ __pycache__/
 venv/
 *.egg-info/
 review_report.json
+.DS_Store

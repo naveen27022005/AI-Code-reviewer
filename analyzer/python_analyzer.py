@@ -6,11 +6,10 @@ from radon.metrics import mi_visit
 
 
 def analyze_python(filepath: str) -> dict:
-    """Run full static analysis on a Python file."""
     results = {
         "file": filepath,
         "language": "python",
-        "issues": [],   # ✅ unified issues
+        "issues": [],
         "pylint_issues": [],
         "complexity": [],
         "maintainability_index": None,
@@ -18,7 +17,6 @@ def analyze_python(filepath: str) -> dict:
         "lines_of_code": 0,
     }
 
-    # --- Read source safely ---
     try:
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             source = f.read()
@@ -28,15 +26,12 @@ def analyze_python(filepath: str) -> dict:
         results["error"] = f"File read error: {str(e)}"
         return results
 
-    # --- Pylint Analysis ---
+    # Pylint
     try:
         proc = subprocess.run(
             ["pylint", filepath, "--output-format=json", "--disable=C0114,C0115,C0116"],
-            capture_output=True,
-            text=True,
-            timeout=15  # ✅ prevent hanging
+            capture_output=True, text=True, timeout=15
         )
-
         if proc.stdout.strip():
             try:
                 issues = json.loads(proc.stdout)
@@ -48,10 +43,9 @@ def analyze_python(filepath: str) -> dict:
                         "type": i.get("type"),
                     }
                     results["pylint_issues"].append(issue)
-                    results["issues"].append(issue)  # ✅ unified
+                    results["issues"].append(issue)
             except json.JSONDecodeError:
                 results["pylint_error"] = "Invalid JSON from pylint"
-
     except FileNotFoundError:
         results["pylint_error"] = "pylint not installed"
     except subprocess.TimeoutExpired:
@@ -59,40 +53,35 @@ def analyze_python(filepath: str) -> dict:
     except Exception as e:
         results["pylint_error"] = str(e)
 
-    # --- Cyclomatic Complexity ---
+    # Cyclomatic Complexity
     try:
         blocks = cc_visit(source)
         results["complexity"] = [
-            {
-                "name": block.name,
-                "complexity": block.complexity,
-                "rank": block.rank,
-                "lineno": block.lineno,
-            }
-            for block in blocks
+            {"name": b.name, "complexity": b.complexity, "rank": b.rank, "lineno": b.lineno}
+            for b in blocks
         ]
     except Exception as e:
         results["complexity_error"] = str(e)
 
-    # --- Maintainability Index ---
+    # Maintainability Index
     try:
         mi = mi_visit(source, multi=True)
         results["maintainability_index"] = round(mi, 2)
     except Exception:
         pass
 
-    # --- Security Checks (Optimized) ---
+    # Security patterns
     security_patterns = [
         (re.compile(r'eval\s*\(', re.IGNORECASE), "Use of eval() is dangerous"),
         (re.compile(r'exec\s*\(', re.IGNORECASE), "Use of exec() is dangerous"),
         (re.compile(r'pickle\.loads\s*\(', re.IGNORECASE), "pickle.loads can lead to RCE"),
         (re.compile(r'subprocess\..*shell=True', re.IGNORECASE), "shell=True is risky"),
         (re.compile(r'os\.system\s*\(', re.IGNORECASE), "os.system() is unsafe"),
-        (re.compile(r'hashlib\.md5\s*\(', re.IGNORECASE), "MD5 is weak"),
-        (re.compile(r'hashlib\.sha1\s*\(', re.IGNORECASE), "SHA1 is weak"),
-        (re.compile(r'password\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded password"),
-        (re.compile(r'secret\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded secret"),
-        (re.compile(r'DEBUG\s*=\s*True', re.IGNORECASE), "Debug mode enabled"),
+        (re.compile(r'hashlib\.md5\s*\(', re.IGNORECASE), "MD5 is weak hashing"),
+        (re.compile(r'hashlib\.sha1\s*\(', re.IGNORECASE), "SHA1 is weak hashing"),
+        (re.compile(r'password\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded password detected"),
+        (re.compile(r'secret\s*=\s*["\'].+["\']', re.IGNORECASE), "Hardcoded secret detected"),
+        (re.compile(r'DEBUG\s*=\s*True', re.IGNORECASE), "Debug mode enabled in production"),
     ]
 
     for i, line in enumerate(lines, 1):
@@ -108,14 +97,9 @@ def analyze_python(filepath: str) -> dict:
 
 
 def get_summary(analysis: dict) -> dict:
-    """Produce a high-level summary from analysis results."""
-    high_complexity = [
-        c for c in analysis.get("complexity", [])
-        if c.get("complexity", 0) > 10
-    ]
-
+    high_complexity = [c for c in analysis.get("complexity", []) if c.get("complexity", 0) > 10]
     return {
-        "total_issues": len(analysis.get("issues", [])),  # ✅ fixed
+        "total_issues": len(analysis.get("issues", [])),
         "security_issues": len(analysis.get("security_issues", [])),
         "high_complexity_functions": len(high_complexity),
         "maintainability_index": analysis.get("maintainability_index"),
